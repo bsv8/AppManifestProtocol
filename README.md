@@ -1,0 +1,2 @@
+# AppManifestProtocol
+App Manifest Protocol
