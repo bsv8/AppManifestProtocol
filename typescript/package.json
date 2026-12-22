@@ -1,0 +1,34 @@
+{
+  "name": "app-manifest-protocol",
+  "version": "0.1.0",
+  "description": "AppManifestProtocol 应用单：发布者签名的 Files 发布清单（确定性 CBOR + MasterSeed 资源索引）",
+  "type": "module",
+  "packageManager": "pnpm@11.5.1",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.2.0",
+    "@noble/hashes": "^2.2.0",
+    "cborg": "^5.1.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3"
+  }
+}
