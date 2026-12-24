@@ -3,7 +3,7 @@
 // binds an app public key, display data, the entry file and every bundled
 // resource by MasterSeed seed.
 //
-// Wire format (v1, frozen):
+// Wire format (v1):
 //   - Deterministic CBOR map (RFC 8949 core deterministic encoding),
 //     text keys: schema, version, appPublicKey, appVersion, name,
 //     description, icon, entry, resources, signature.
@@ -12,7 +12,7 @@
 //     where unsignedCBOR is the same map without the signature key.
 //   - entry is the 32-byte Seed Hash of the entry file.
 //   - resources[] items are {seed, mime, size}; seed is the raw MasterSeed
-//     bytes, sorted by Seed Hash ascending then MIME UTF-8 bytes ascending.
+//     bytes, sorted by Seed Hash strictly ascending (one MIME per hash).
 //   - The manifest Seed Hash is SHA256 over the final signed CBOR bytes.
 package appmanifest
 
@@ -160,11 +160,7 @@ func encodeUnsigned(m *Manifest) ([]byte, error) {
 	}
 	sorted := append([]Resource(nil), m.Resources...)
 	sort.SliceStable(sorted, func(i, j int) bool {
-		c := bytes.Compare(sorted[i].SeedHash(), sorted[j].SeedHash())
-		if c != 0 {
-			return c < 0
-		}
-		return sorted[i].MIME < sorted[j].MIME
+		return bytes.Compare(sorted[i].SeedHash(), sorted[j].SeedHash()) < 0
 	})
 	m.Resources = sorted
 	return encMode.Marshal(unsignedMap(m))
@@ -307,9 +303,7 @@ func validateFields(m *Manifest) error {
 	if len(m.Resources) == 0 || len(m.Resources) > MaxResources {
 		return fmt.Errorf("%w: resources count", ErrInvalid)
 	}
-	type key struct{ hash, mime string }
-	seen := map[key]bool{}
-	byHash := map[string]Resource{}
+	byHash := map[string]bool{}
 	entryHTML := false
 	for _, r := range m.Resources {
 		if len(r.Seed)%32 != 0 {
@@ -327,18 +321,10 @@ func validateFields(m *Manifest) error {
 			}
 		}
 		h := r.SeedHashHex()
-		k := key{h, r.MIME}
-		if seen[k] {
-			return fmt.Errorf("%w: duplicate resource hash+mime", ErrInvalid)
+		if byHash[h] {
+			return fmt.Errorf("%w: duplicate seed hash resource", ErrInvalid)
 		}
-		seen[k] = true
-		if prev, ok := byHash[h]; ok {
-			if !bytes.Equal(prev.Seed, r.Seed) || prev.Size != r.Size {
-				return fmt.Errorf("%w: same hash different seed/size", ErrInvalid)
-			}
-		} else {
-			byHash[h] = r
-		}
+		byHash[h] = true
 		if bytes.Equal(r.SeedHash(), m.Entry) && r.MIME == "text/html" {
 			entryHTML = true
 		}
@@ -469,10 +455,10 @@ func Parse(raw []byte) (*Manifest, error) {
 	if err := validateFields(m); err != nil {
 		return nil, err
 	}
-	// Resource order must already be canonical.
+	// Resource order must already be canonical: Seed Hash strictly ascending
+	// (duplicates are already rejected by validateFields).
 	for i := 1; i < len(resources); i++ {
-		c := bytes.Compare(resources[i-1].SeedHash(), resources[i].SeedHash())
-		if c > 0 || (c == 0 && resources[i-1].MIME >= resources[i].MIME) {
+		if bytes.Compare(resources[i-1].SeedHash(), resources[i].SeedHash()) >= 0 {
 			return nil, fmt.Errorf("%w: resources order", ErrInvalid)
 		}
 	}
@@ -510,8 +496,8 @@ func Parse(raw []byte) (*Manifest, error) {
 	return m, nil
 }
 
-// BySeedHash returns the resource(s) for a Seed Hash (32-byte or hex form
-// accepted via seedHashBytes) and the unique seed bytes entry.
+// BySeedHash returns the resource for a Seed Hash (at most one under the
+// unique-MIME rule) and whether it exists.
 func (m *Manifest) BySeedHash(seedHash []byte) ([]Resource, bool) {
 	var out []Resource
 	for _, r := range m.Resources {

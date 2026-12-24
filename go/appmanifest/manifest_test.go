@@ -86,6 +86,17 @@ func TestSignParseRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDuplicateSeedHashRejected(t *testing.T) {
+	priv, _ := testKey(t)
+	m := sampleManifest(t)
+	// 同一 Seed Hash 出现两种 MIME：构造与解析均必须拒绝。
+	entrySeed := m.Resources[1].Seed
+	m.Resources = append(m.Resources, Resource{Seed: entrySeed, MIME: "text/plain", Size: m.Resources[1].Size})
+	if _, err := Sign(m, priv); err == nil {
+		t.Fatal("duplicate seed hash with second MIME accepted at signing")
+	}
+}
+
 func TestSeedVectors(t *testing.T) {
 	cases := []struct {
 		data string

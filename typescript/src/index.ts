@@ -129,8 +129,7 @@ function sortResources(resources: AppManifestResource[]): AppManifestResource[] 
   return [...resources].sort((a, b) => {
     const ha = resourceSeedHashHex(a.seed);
     const hb = resourceSeedHashHex(b.seed);
-    if (ha !== hb) return ha < hb ? -1 : 1;
-    return a.mime < b.mime ? -1 : a.mime > b.mime ? 1 : 0;
+    return ha < hb ? -1 : ha > hb ? 1 : 0;
   });
 }
 
@@ -149,8 +148,7 @@ function validateFields(m: Omit<AppManifest, "signature">): void {
   if (!Array.isArray(m.resources) || m.resources.length === 0 || m.resources.length > APP_MANIFEST_MAX_RESOURCES) {
     throw invalid("resources 数量非法");
   }
-  const seen = new Set<string>();
-  const byHash = new Map<string, AppManifestResource>();
+  const byHash = new Set<string>();
   let entryHTML = false;
   for (const r of m.resources) {
     if (!(r.seed instanceof Uint8Array) || r.seed.length % 32 !== 0) throw invalid("seed 长度非 32 倍数");
@@ -159,15 +157,8 @@ function validateFields(m: Omit<AppManifest, "signature">): void {
       throw invalid("mime 非法");
     }
     const h = resourceSeedHashHex(r.seed);
-    const key = `${h}\n${r.mime}`;
-    if (seen.has(key)) throw invalid("重复 hash+mime 资源");
-    seen.add(key);
-    const prev = byHash.get(h);
-    if (prev) {
-      if (prev.seed.length !== r.seed.length || prev.size !== r.size || !prev.seed.every((v, i) => v === r.seed[i])) {
-        throw invalid("同哈希 seed/size 不一致");
-      }
-    } else byHash.set(h, r);
+    if (byHash.has(h)) throw invalid("重复 Seed Hash 资源");
+    byHash.add(h);
     if (h === bytesToHex(m.entry) && r.mime === "text/html") entryHTML = true;
   }
   if (!entryHTML) throw invalid("entry 缺少 text/html 资源");
@@ -273,10 +264,9 @@ export function parseAppManifest(raw: Uint8Array): AppManifest {
   };
   if (manifest.signature.length !== 64) throw invalid("signature 非 64 字节");
   validateFields(manifest);
-  // 顺序必须已规范
-  const sorted = sortResources(resources);
-  for (let i = 0; i < resources.length; i++) {
-    if (sorted[i].mime !== resources[i].mime || resourceSeedHashHex(sorted[i].seed) !== resourceSeedHashHex(resources[i].seed)) {
+  // 顺序必须已规范：Seed Hash 严格递增（重复已在 validateFields 拒绝）。
+  for (let i = 1; i < resources.length; i++) {
+    if (resourceSeedHashHex(resources[i - 1].seed) >= resourceSeedHashHex(resources[i].seed)) {
       throw invalid("resources 顺序非规范");
     }
   }
@@ -310,7 +300,7 @@ function normalize(v: unknown): unknown {
   return v;
 }
 
-/** 按 Seed Hash（32 字节）取资源记录；同哈希多 MIME 返回全部。 */
+/** 按 Seed Hash（32 字节）取资源记录；唯一 MIME 规则下至多一条。 */
 export function resourcesBySeedHash(manifest: AppManifest, seedHash: Uint8Array): AppManifestResource[] {
   const hex = bytesToHex(seedHash);
   return manifest.resources.filter((r) => resourceSeedHashHex(r.seed) === hex);

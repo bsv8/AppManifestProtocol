@@ -1,6 +1,6 @@
 {
   "name": "app-manifest-protocol",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "AppManifestProtocol 应用单：发布者签名的 Files 发布清单（确定性 CBOR + MasterSeed 资源索引）",
   "type": "module",
   "packageManager": "pnpm@11.5.1",
